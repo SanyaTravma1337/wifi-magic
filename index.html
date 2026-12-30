@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Magic">
+<meta name="theme-color" content="#000000">
+<title>Magic Wi-Fi</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { height: 100%; }
+  body { background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+
+  /* ===== ЭКРАН НАСТРОЕК ===== */
+  #home { position: fixed; inset: 0; overflow-y: auto; background: #121212; z-index: 40; padding: 18px 16px 40px; display: none; }
+  #home.show { display: block; }
+  #home h1 { font-size: 24px; font-weight: 800; color: #00e676; text-align: center; }
+  #home .sub { color: #8fa3b8; font-size: 12px; text-align: center; margin: 4px 0 16px; }
+  .card { background: #1c1c1c; border: 1px solid #333; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .lbl { color: #8fa3b8; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+  .btline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d7e1ec; margin-bottom: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 5px; background: #f2c94c; flex: none; }
+  .dot.ok { background: #39d98a; }
+  .dot.err { background: #ff5c5c; }
+  .btn { display: block; width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; text-align: center; font-size: 15px; font-weight: 700; border: 1px solid #444; background: #222; color: #ddd; margin-bottom: 8px; cursor: pointer; }
+  .btn.blue { background: #0288d1; border-color: #29b6f6; color: #fff; }
+  .btn.red { background: #5c1010; border-color: #d50000; color: #ff8a80; }
+  .btn.green { background: #00c853; border-color: #00e676; color: #04220f; font-weight: 900; font-size: 17px; letter-spacing: .05em; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { flex: 1; margin-bottom: 0; }
+  .btn.act { background: #0288d1; border-color: #29b6f6; color: #fff; }
+  #prev { height: 200px; border-radius: 10px; background: #000 center/cover no-repeat; border: 1px solid #333; margin-bottom: 10px; position: relative; overflow: hidden; }
+  #prev .t { position: absolute; top: 14px; left: 0; right: 0; text-align: center; color: #fff; font-size: 34px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  #prev .d { position: absolute; top: 56px; left: 0; right: 0; text-align: center; color: #fff; font-size: 12px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  #prev .h { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.75); font-size: 11px; }
+  .hint { color: #5f6b7a; font-size: 11px; line-height: 16px; margin-top: 8px; }
+
+  /* ===== ЛОКСКРИН ===== */
+  #lock { position: fixed; inset: 0; z-index: 20; display: none; }
+  #lock.show { display: block; }
+  #bg { position: absolute; inset: 0; background: #000 center/cover no-repeat; z-index: 0; }
+  #shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.05) 35%, rgba(0,0,0,.45)); z-index: 1; pointer-events: none; }
+  #lockInner { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; align-items: center; padding-top: max(70px, env(safe-area-inset-top)); }
+  #lockInner.shake { animation: shake .4s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-6px)} 80%{transform:translateX(6px)} }
+  #clock { font-size: 82px; font-weight: 600; letter-spacing: 2px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  #date { font-size: 19px; font-weight: 600; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.5); }
+  #hint { color: rgba(255,255,255,.8); font-size: 15px; margin-top: 44px; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+  #cells { display: flex; gap: 16px; margin-top: 16px; }
+  .cell { width: 13px; height: 13px; border-radius: 7px; border: 1.5px solid rgba(255,255,255,.85); background: transparent; }
+  .cell.on { background: #fff; }
+  #pin { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: none; background: transparent; font-size: 16px; z-index: 5; cursor: text; outline: none; color: transparent; caret-color: transparent; }
+
+  /* ===== ОТРИСОВАННЫЙ ЭКРАН "НАСТРОЙКИ -> WI-FI" ===== */
+  #fakewifi { position: fixed; inset: 0; background: #000; color: #fff; z-index: 35; display: none; overflow: hidden; }
+  #fakewifi.show { display: block; }
+  .fw-top { padding: 18px 16px 6px; padding-top: max(18px, env(safe-area-inset-top)); }
+  .fw-title { font-size: 34px; font-weight: 800; }
+  .fw-sub { color: #8fa3b8; font-size: 12px; margin-top: 2px; text-transform: uppercase; letter-spacing: .04em; }
+  #fw-list { margin-top: 10px; }
+  .fw-row { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #1e1e1e; font-size: 16px; }
+  .fw-ic { width: 22px; text-align: center; color: #7df9ff; font-size: 14px; }
+  .fw-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fw-lock { color: #8fa3b8; font-size: 13px; }
+  .fw-row.renamed .fw-name { font-weight: 700; }
+  .fw-row.flash { background: #143a1a; }
+  #wflash { position: fixed; inset: 0; background: #fff; z-index: 60; opacity: 0; pointer-events: none; }
+
+  #toast { position: fixed; left: 0; right: 0; bottom: 18px; text-align: center; color: #bbb; font-size: 12px; z-index: 70; display: none; }
+</style>
+</head>
+<body>
+
+<!-- ================= ЭКРАН НАСТРОЕК ================= -->
+<div id="home" class="show">
+  <h1>Magic Wi‑Fi</h1>
+  <div class="sub">BLE-канал · локскрин и код-пароль</div>
+
+  <div class="card">
+    <div class="lbl">Плата</div>
+    <div class="btline"><span id="btdot" class="dot"></span><span id="bttext">Не подключено</span></div>
+    <div class="row">
+      <button class="btn blue" id="btnConnect">Подключить плату</button>
+      <button class="btn" id="btnStop">СТОП эфира</button>
+    </div>
+    <div class="hint" id="btHint"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Предпросмотр экрана блокировки</div>
+    <div id="prev">
+      <div class="t" id="prevTime">--:--</div>
+      <div class="d" id="prevDate">…</div>
+      <div class="h">Введите код-пароль</div>
+    </div>
+    <div class="lbl">Фон (заставка)</div>
+    <input type="file" id="bgFile" accept="image/*" style="width:100%;color:#ccc;font-size:14px;margin-bottom:8px;">
+    <button class="btn red" id="btnBgClear">Убрать фон (чёрный)</button>
+    <div class="hint">Картинка сжимается до 1170 px и хранится в этом браузере (localStorage). Настраивай на том же телефоне, где открыт фокус.</div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Пауза перед штормом</div>
+    <div class="row">
+      <button class="btn delayBtn" data-d="5">5 сек</button>
+      <button class="btn delayBtn" data-d="10">10 сек</button>
+      <button class="btn delayBtn" data-d="15">15 сек</button>
+    </div>
+    <div class="hint" style="margin-top:10px;">За это время ты успеваешь свайпнуть вверх и открыть Настройки → Wi‑Fi (см. ниже).</div>
+  </div>
+
+  <button class="btn green" id="btnLock">ВКЛЮЧИТЬ РЕЖИМ</button>
+
+  <div class="card">
+    <div class="lbl">Код-пароль: 6 цифр</div>
+    <div class="hint">
+      Первые три — карта: 1-я цифра масть (1♠️ 2♥️ 3♣️ 4♦️), 2-я и 3-я номинал (A=01, 2=02 … 9=09, 10=10, J=11, Q=12, K=13). Последние три — любые.<br>
+      Примеры: 7♣️ → 307000 · Q♥️ → 212000 · 10♦️ → 410000 · K♠️ → 113000.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Что делать на показе</div>
+    <div class="hint">
+      1. Подключил плату (кнопка выше), вошёл в режим — на экране локскрин.<br>
+      2. Зритель называет карту. Тап по экрану — выезжает цифровая клавиатура, вводишь 6 цифр.<br>
+      3. Экран переходит на «Настройки → Wi‑Fi»: мерцает чёрным/белым, наполняется сетями, строки переименовываются в карту с замком. Мерцание стихает, когда все строки на месте.<br>
+      4. Одновременно шторм стартует на плате — у зрителя в его настоящем списке Wi‑Fi появляются сети с картой.<br>
+      5. Вернулся к телефону → тап по экрану → снова настройки.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Про браузер на iPhone</div>
+    <div class="hint">
+      Web Bluetooth есть в Bluefy (App Store, бесплатно) и, начиная со свежих версий, в Safari — страница сама проверит. Если кнопка «Подключить плату» не открывает список устройств — открой эту страницу в Bluefy.
+    </div>
+  </div>
+</div>
+
+<!-- ================= ЛОКСКРИН ================= -->
+<div id="lock">
+  <div id="bg"></div>
+  <div id="shade"></div>
+  <div id="lockInner">
+    <div id="clock">--:--</div>
+    <div id="date">…</div>
+    <div id="hint">Введите код-пароль</div>
+    <div id="cells">
+      <div class="cell" id="c0"></div><div class="cell" id="c1"></div><div class="cell" id="c2"></div>
+      <div class="cell" id="c3"></div><div class="cell" id="c4"></div><div class="cell" id="c5"></div>
+    </div>
+  </div>
+  <input id="pin" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Код-пароль">
+</div>
+
+<!-- ================= ОТРИСОВАННЫЙ ЭКРАН WI-FI ================= -->
+<div id="fakewifi">
+  <div class="fw-top">
+    <div class="fw-title">Wi‑Fi</div>
+    <div class="fw-sub">Мои сети</div>
+  </div>
+  <div id="fw-list"></div>
+</div>
+<div id="wflash"></div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // -------- Web Bluetooth --------
+  var SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+  var RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+  var TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+  var btDevice = null;
+  var btChar = null;
+  var txChar = null;
+  var btConnecting = false;
+  var reconnectTries = 0;
+  var lastNeighbors = [];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var toastEl = $("toast");
+  var toastTimer = null;
+
+  function toast(text, ms) {
+    toastEl.textContent = text;
+    toastEl.style.display = "block";
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.style.display = "none"; }, ms || 2200);
+  }
+
+  function setBt(text, cls) {
+    $("bttext").textContent = text;
+    var dot = $("btdot");
+    dot.className = "dot" + (cls ? " " + cls : "");
+  }
+
+  function hasBluetooth() {
+    return !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  }
+
+  function refreshBtHint() {
+    var hint = $("btHint");
+    if (!hasBluetooth()) {
+      hint.innerHTML = "В этом браузере нет Web Bluetooth. Открой страницу в <b>Bluefy</b> (App Store).";
+    } else {
+      hint.innerHTML = "BLE: Wi‑Fi на телефоне не занимается, интернет работает.";
+    }
+  }
+
+  function onTx(ev) {
+    try {
+      var text = new TextDecoder().decode(ev.target.value);
+      if (text.indexOf("S|") === 0) {
+        var parts = text.split("\n");
+        var names = parts.slice(1).filter(function (s) { return s.length > 0; });
+        lastNeighbors = names;
+        if (names.length > 0) {
+          toast("Соседние сети: " + names.length, 1500);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function setupCharacteristics(service) {
+    return Promise.all([
+      service.getCharacteristic(RX_UUID),
+      service.getCharacteristic(TX_UUID)
+    ]).then(function (chars) {
+      btChar = chars[0];
+      txChar = chars[1];
+      txChar.addEventListener("characteristicvaluechanged", onTx);
+      return txChar.startNotifications().then(function () { return true; }).catch(function () { return true; });
+    });
+  }
+
+  function onDisconnected() {
+    btChar = null;
+    txChar = null;
+    setBt("Плата отключена", "err");
+    reconnectTries = 0;
+    tryReconnect();
+  }
+
+  function tryReconnect() {
+    if (!btDevice) return;
+    if (reconnectTries >= 3) {
+      setBt("Нет связи с платой — нажми «Подключить»", "err");
+      return;
+    }
+    reconnectTries++;
+    setTimeout(function () {
+      btDevice.gatt.connect().then(function (server) {
+        return server.getPrimaryService(SERVICE_UUID);
+      }).then(setupCharacteristics).then(function () {
+        setBt("Подключено: " + (btDevice.name || "MagicWiFi"), "ok");
+        sendCmd("S").catch(function () {});
+      }).catch(function () {
+        tryReconnect();
+      });
+    }, 1500);
+  }
+
+  function connectBoard() {
+    refreshBtHint();
+    if (!hasBluetooth()) {
+      toast("Нет Web Bluetooth — открой в Bluefy", 3000);
+      return;
+    }
+    if (btConnecting) return;
+    btConnecting = true;
+    setBt("Поиск платы…", "");
+    var p = btDevice
+      ? Promise.resolve(btDevice)
+      : navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: "MagicWiFi" }],
+          optionalServices: [SERVICE_UUID]
+        }).then(function (d) {
+          if (!btDevice) {
+            btDevice = d;
+            btDevice.addEventListener("gattserverdisconnected", onDisconnected);
+          }
+          return d;
+        });
+    p.then(function (device) {
+      return device.gatt.connect();
+    }).then(function (server) {
+      return server.getPrimaryService(SERVICE_UUID);
+    }).then(setupCharacteristics).then(function () {
+      reconnectTries = 0;
+      setBt("Подключено: " + (btDevice.name || "MagicWiFi"), "ok");
+      // сразу просим список соседних сетей для эффекта переименования
+      sendCmd("S").catch(function () {});
+    }).catch(function (e) {
+      btChar = null;
+      txChar = null;
+      setBt("Не подключено", "err");
+      toast("Не удалось подключиться: " + (e && e.message ? e.message : e), 3500);
+    }).finally(function () {
+      btConnecting = false;
+    });
+  }
+
+  function sendCmd(text) {
+    if (!btChar) return Promise.reject(new Error("нет связи с платой"));
+    var bytes = new TextEncoder().encode(text);
+    return btChar.writeValue(bytes);
+  }
+
+  // -------- Настройки: фон и пауза --------
+  var bg = localStorage.getItem("mw_bg") || "";
+  var delaySec = parseInt(localStorage.getItem("mw_delay") || "10", 10);
+  if (isNaN(delaySec)) delaySec = 10;
+
+  function paintDelay() {
+    var els = document.querySelectorAll(".delayBtn");
+    for (var i = 0; i < els.length; i++) {
+      els[i].className = "btn delayBtn" + (parseInt(els[i].getAttribute("data-d"), 10) === delaySec ? " act" : "");
+    }
+  }
+
+  function showBg(url) {
+    $("prev").style.backgroundImage = url ? "url(" + url + ")" : "none";
+  }
+
+  // -------- Часы --------
+  var MON = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+  var WD = ["воскресенье","понедельник","вторник","среда","четверг","пятница","суббота"];
+
+  function tick() {
+    var d = new Date();
+    var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    $("clock").textContent = hm;
+    $("prevTime").textContent = hm;
+    var line = WD[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()];
+    $("date").textContent = line;
+    $("prevDate").textContent = line;
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  // -------- Локскрин: пин 6 цифр --------
+  var RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+  var SUITS = ["\u2660\uFE0F","\u2665\uFE0F","\u2663\uFE0F","\u2666\uFE0F"];
+
+  var pinEl = $("pin");
+  var busy = false;
+  var holdTimer = null;
+  var wakeLock = null;
+
+  function paint() {
+    var n = pinEl.value.length;
+    for (var i = 0; i < 6; i++) {
+      $("c" + i).className = "cell" + (n > i ? " on" : "");
+    }
+  }
+
+  function vib(ms) {
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+  }
+
+  function shake() {
+    var el = $("lockInner");
+    el.classList.remove("shake");
+    void el.offsetWidth;
+    el.classList.add("shake");
+    setTimeout(function () { el.classList.remove("shake"); }, 450);
+  }
+
+  pinEl.addEventListener("input", function () {
+    var v = this.value.replace(/[^0-9]/g, "").slice(0, 6);
+    this.value = v;
+    paint();
+    if (v.length === 6) submitPin(v);
+  });
+
+  function submitPin(v) {
+    if (busy) return;
+    var suit = parseInt(v[0], 10);
+    var rank = parseInt(v.slice(1, 3), 10);
+    if (!(suit >= 1 && suit <= 4) || !(rank >= 1 && rank <= 13)) {
+      vib(60);
+      shake();
+      pinEl.value = "";
+      paint();
+      return;
+    }
+    busy = true;
+    pinEl.blur();
+    var label = RANKS[rank - 1] + " " + SUITS[suit - 1];
+
+    // Уходим на отрисованный экран Wi-Fi; эфир на плате стартует параллельно
+    showFakeWifi(label);
+    sendCmd("C|" + delaySec + "|" + label).then(function () {
+      vib(30);
+    }).catch(function () {
+      returnToLock("нет связи с платой");
+    });
+  }
+
+  // -------- ОТРИСОВАННЫЙ ЭКРАН WI-FI: мерцание + переименование --------
+  var fakeTimers = [];
+  var flickerInt = null;
+
+  function clearFakeTimers() {
+    fakeTimers.forEach(function (t) { clearTimeout(t); });
+    fakeTimers = [];
+    if (flickerInt) {
+      clearInterval(flickerInt);
+      flickerInt = null;
+    }
+    $("wflash").style.opacity = "0";
+  }
+
+  function showFakeWifi(cardLabel) {
+    clearFakeTimers();
+    var fw = $("fakewifi");
+    fw.classList.add("show");
+    $("fw-list").innerHTML = "";
+    $("lock").classList.remove("show");
+
+    // Просим у платы свежий список соседей (придёт по BLE-уведомлению)
+    sendCmd("S").catch(function () {});
+
+    // Тап по экрану после 1,5 с — возврат в настройки
+    fw._t = Date.now();
+    fw.onclick = function () {
+      if (Date.now() - fw._t > 1500) exitToHome();
+    };
+
+    try {
+      if (navigator.wakeLock) {
+        navigator.wakeLock.request("screen").then(function (w) { wakeLock = w; }).catch(function () {});
+      }
+    } catch (e) {}
+
+    fakeTimers.push(setTimeout(function () {
+      runFakeAnim(cardLabel);
+    }, 400));
+  }
+
+  function runFakeAnim(cardLabel) {
+    var list = $("fw-list");
+    var total = 15;
+    var names = lastNeighbors.slice(0, 8);
+    var hasNames = names.length > 0;
+
+    var rows = [];
+    for (var i = 0; i < total; i++) {
+      var row = document.createElement("div");
+      row.className = "fw-row";
+      var ic = document.createElement("div");
+      ic.className = "fw-ic";
+      ic.textContent = "📶";
+      var nm = document.createElement("div");
+      nm.className = "fw-name";
+      var lk = document.createElement("div");
+      lk.className = "fw-lock";
+      lk.textContent = "🔒";
+      row.appendChild(ic);
+      row.appendChild(nm);
+      row.appendChild(lk);
+      row.style.display = "none";
+      list.appendChild(row);
+      rows.push({ row: row, name: nm });
+    }
+
+    // Мерцание: быстрые чёрно-белые вспышки всего экрана
+    var wf = $("wflash");
+    var on = false;
+    flickerInt = setInterval(function () {
+      on = !on;
+      wf.style.opacity = on ? "1" : "0";
+    }, 95);
+
+    // Появление строк: сначала настоящие имена соседей (если есть)
+    var appearDelay = hasNames ? 190 : 200;
+    rows.forEach(function (r, idx) {
+      fakeTimers.push(setTimeout(function () {
+        r.row.style.display = "flex";
+        r.name.textContent = hasNames ? names[idx % names.length] : ("Wi-Fi сеть " + (idx + 1));
+      }, 150 + idx * appearDelay));
+    });
+
+    var appearDone = 150 + total * appearDelay + 350;
+    var renameStep = 180;
+
+    // Переименование: строки по очереди становятся картой с замком
+    rows.forEach(function (r, idx) {
+      fakeTimers.push(setTimeout(function () {
+        r.name.textContent = cardLabel;
+        r.row.classList.add("renamed");
+        r.row.classList.add("flash");
+        setTimeout(function () { r.row.classList.remove("flash"); }, 120);
+      }, appearDone + idx * renameStep));
+    });
+
+    // После появления всех строк мерцание прекращается
+    var doneAt = appearDone + total * renameStep + 400;
+    fakeTimers.push(setTimeout(function () {
+      if (flickerInt) {
+        clearInterval(flickerInt);
+        flickerInt = null;
+      }
+      wf.style.opacity = "0";
+    }, doneAt));
+  }
+
+  function returnToLock(msg) {
+    clearFakeTimers();
+    $("fakewifi").classList.remove("show");
+    $("fakewifi").onclick = null;
+    $("lock").classList.add("show");
+    busy = false;
+    pinEl.value = "";
+    paint();
+    vib(60);
+    if (msg) toast(msg, 2500);
+  }
+
+  function showLock() {
+    clearFakeTimers();
+    $("home").classList.remove("show");
+    $("fakewifi").classList.remove("show");
+    $("lock").classList.add("show");
+    var bgNow = localStorage.getItem("mw_bg") || "";
+    $("bg").style.backgroundImage = bgNow ? "url(" + bgNow + ")" : "none";
+    pinEl.value = "";
+    paint();
+    busy = false;
+    try {
+      if (navigator.wakeLock) {
+        navigator.wakeLock.request("screen").then(function (w) { wakeLock = w; }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  function exitToHome() {
+    clearFakeTimers();
+    $("fakewifi").classList.remove("show");
+    $("fakewifi").onclick = null;
+    $("lock").classList.remove("show");
+    $("home").classList.add("show");
+    pinEl.blur();
+    busy = false;
+    pinEl.value = "";
+    paint();
+    if (wakeLock) {
+      try { wakeLock.release(); } catch (e) {}
+      wakeLock = null;
+    }
+  }
+
+  // Выход из локскрина без ввода: долгое нажатие на часах (~1.5 с)
+  function clockHoldStart() {
+    if (holdTimer) clearTimeout(holdTimer);
+    holdTimer = setTimeout(function () {
+      vib(40);
+      exitToHome();
+    }, 1500);
+  }
+  function clockHoldEnd() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  }
+  var clockEl = $("clock");
+  clockEl.addEventListener("touchstart", clockHoldStart, { passive: true });
+  clockEl.addEventListener("touchend", clockHoldEnd, { passive: true });
+  clockEl.addEventListener("touchcancel", clockHoldEnd, { passive: true });
+  clockEl.addEventListener("mousedown", clockHoldStart);
+  clockEl.addEventListener("mouseup", clockHoldEnd);
+  clockEl.addEventListener("mouseleave", clockHoldEnd);
+
+  // -------- Интерфейс настроек --------
+  $("btnConnect").addEventListener("click", connectBoard);
+
+  $("btnStop").addEventListener("click", function () {
+    sendCmd("X").then(function () {
+      toast("Шторм остановлен", 1800);
+    }).catch(function (e) {
+      toast("Нет связи с платой", 2200);
+    });
+  });
+
+  $("btnLock").addEventListener("click", function () {
+    if (!btChar) {
+      toast("Сначала подключи плату", 2500);
+      return;
+    }
+    showLock();
+  });
+
+  var delayBtns = document.querySelectorAll(".delayBtn");
+  for (var di = 0; di < delayBtns.length; di++) {
+    (function (el) {
+      el.addEventListener("click", function () {
+        delaySec = parseInt(el.getAttribute("data-d"), 10);
+        localStorage.setItem("mw_delay", String(delaySec));
+        paintDelay();
+      });
+    })(delayBtns[di]);
+  }
+
+  $("bgFile").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        var max = 1170;
+        var sc = Math.min(1, max / Math.max(img.width, img.height));
+        var w = Math.round(img.width * sc);
+        var h = Math.round(img.height * sc);
+        var c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        var data = c.toDataURL("image/jpeg", 0.82);
+        try {
+          localStorage.setItem("mw_bg", data);
+        } catch (err) {
+          alert("Не удалось сохранить фон: " + err);
+          return;
+        }
+        bg = data;
+        showBg(data);
+        toast("Фон сохранён", 1800);
+      };
+      img.onerror = function () {
+        toast("Не удалось прочитать картинку", 2500);
+      };
+      img.src = ev.target.result;
+    };
+    r.readAsDataURL(file);
+  });
+
+  $("btnBgClear").addEventListener("click", function () {
+    localStorage.removeItem("mw_bg");
+    bg = "";
+    showBg("");
+    toast("Фон убран", 1500);
+  });
+
+  // -------- Старт --------
+  showBg(bg);
+  paintDelay();
+  refreshBtHint();
+})();
+</script>
+</body>
+</html>
