@@ -98,7 +98,7 @@
     <div class="lbl">Фон (заставка)</div>
     <input type="file" id="bgFile" accept="image/*" style="width:100%;color:#ccc;font-size:14px;margin-bottom:8px;">
     <button class="btn red" id="btnBgClear">Убрать фон (чёрный)</button>
-    <div class="hint">Картинка сжимается до 1170 px и хранится в этом браузере (localStorage). Настраивай на том же телефоне, где открыт фокус.</div>
+    <div class="hint">Картинка сжимается до 1170 px и хранится в этом браузере. Настраивай на том же телефоне, где открыт фокус.</div>
   </div>
 
   <div class="card">
@@ -172,6 +172,55 @@
 (function () {
   "use strict";
 
+  var $ = function (id) { return document.getElementById(id); };
+
+  // -------- Безопасное хранилище (Safari может бросать исключение) --------
+  var store = {
+    get: function (k) { try { var v = localStorage.getItem(k); return v === null ? "" : v; } catch (e) { return ""; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  var toastEl = $("toast");
+  var toastTimer = null;
+
+  function toast(text, ms) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.style.display = "block";
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.style.display = "none"; }, ms || 2200);
+  }
+
+  // Показываем любые ошибки скрипта на экране — чтобы не гадать
+  window.addEventListener("error", function (ev) {
+    try {
+      toast("Ошибка скрипта: " + (ev.message || "?"), 6000);
+    } catch (e) {}
+  });
+
+  // -------- ЧАСЫ И ДАТА: запускаются первыми, ни от чего не зависят --------
+  var MON = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+  var WD = ["воскресенье","понедельник","вторник","среда","четверг","пятница","суббота"];
+
+  function tick() {
+    try {
+      var d = new Date();
+      var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+      var line = WD[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()];
+      var clockEl = $("clock");
+      if (clockEl) clockEl.textContent = hm;
+      var dateEl = $("date");
+      if (dateEl) dateEl.textContent = line;
+      var prevTimeEl = $("prevTime");
+      if (prevTimeEl) prevTimeEl.textContent = hm;
+      var prevDateEl = $("prevDate");
+      if (prevDateEl) prevDateEl.textContent = line;
+    } catch (e) {}
+  }
+  tick();
+  setInterval(tick, 1000);
+
   // -------- Web Bluetooth --------
   var SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
   var RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
@@ -184,21 +233,11 @@
   var reconnectTries = 0;
   var lastNeighbors = [];
 
-  var $ = function (id) { return document.getElementById(id); };
-  var toastEl = $("toast");
-  var toastTimer = null;
-
-  function toast(text, ms) {
-    toastEl.textContent = text;
-    toastEl.style.display = "block";
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.style.display = "none"; }, ms || 2200);
-  }
-
   function setBt(text, cls) {
-    $("bttext").textContent = text;
+    var t = $("bttext");
+    if (t) t.textContent = text;
     var dot = $("btdot");
-    dot.className = "dot" + (cls ? " " + cls : "");
+    if (dot) dot.className = "dot" + (cls ? " " + cls : "");
   }
 
   function hasBluetooth() {
@@ -207,6 +246,7 @@
 
   function refreshBtHint() {
     var hint = $("btHint");
+    if (!hint) return;
     if (!hasBluetooth()) {
       hint.innerHTML = "В этом браузере нет Web Bluetooth. Открой страницу в <b>Bluefy</b> (App Store).";
     } else {
@@ -295,7 +335,6 @@
     }).then(setupCharacteristics).then(function () {
       reconnectTries = 0;
       setBt("Подключено: " + (btDevice.name || "MagicWiFi"), "ok");
-      // сразу просим список соседних сетей для эффекта переименования
       sendCmd("S").catch(function () {});
     }).catch(function (e) {
       btChar = null;
@@ -314,8 +353,8 @@
   }
 
   // -------- Настройки: фон и пауза --------
-  var bg = localStorage.getItem("mw_bg") || "";
-  var delaySec = parseInt(localStorage.getItem("mw_delay") || "10", 10);
+  var bg = store.get("mw_bg");
+  var delaySec = parseInt(store.get("mw_delay") || "10", 10);
   if (isNaN(delaySec)) delaySec = 10;
 
   function paintDelay() {
@@ -326,24 +365,9 @@
   }
 
   function showBg(url) {
-    $("prev").style.backgroundImage = url ? "url(" + url + ")" : "none";
+    var p = $("prev");
+    if (p) p.style.backgroundImage = url ? "url(" + url + ")" : "none";
   }
-
-  // -------- Часы --------
-  var MON = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
-  var WD = ["воскресенье","понедельник","вторник","среда","четверг","пятница","суббота"];
-
-  function tick() {
-    var d = new Date();
-    var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
-    $("clock").textContent = hm;
-    $("prevTime").textContent = hm;
-    var line = WD[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()];
-    $("date").textContent = line;
-    $("prevDate").textContent = line;
-  }
-  tick();
-  setInterval(tick, 1000);
 
   // -------- Локскрин: пин 6 цифр --------
   var RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
@@ -395,7 +419,6 @@
     pinEl.blur();
     var label = RANKS[rank - 1] + " " + SUITS[suit - 1];
 
-    // Уходим на отрисованный экран Wi-Fi; эфир на плате стартует параллельно
     showFakeWifi(label);
     sendCmd("C|" + delaySec + "|" + label).then(function () {
       vib(30);
@@ -425,10 +448,8 @@
     $("fw-list").innerHTML = "";
     $("lock").classList.remove("show");
 
-    // Просим у платы свежий список соседей (придёт по BLE-уведомлению)
     sendCmd("S").catch(function () {});
 
-    // Тап по экрану после 1,5 с — возврат в настройки
     fw._t = Date.now();
     fw.onclick = function () {
       if (Date.now() - fw._t > 1500) exitToHome();
@@ -471,7 +492,6 @@
       rows.push({ row: row, name: nm });
     }
 
-    // Мерцание: быстрые чёрно-белые вспышки всего экрана
     var wf = $("wflash");
     var on = false;
     flickerInt = setInterval(function () {
@@ -479,7 +499,6 @@
       wf.style.opacity = on ? "1" : "0";
     }, 95);
 
-    // Появление строк: сначала настоящие имена соседей (если есть)
     var appearDelay = hasNames ? 190 : 200;
     rows.forEach(function (r, idx) {
       fakeTimers.push(setTimeout(function () {
@@ -491,7 +510,6 @@
     var appearDone = 150 + total * appearDelay + 350;
     var renameStep = 180;
 
-    // Переименование: строки по очереди становятся картой с замком
     rows.forEach(function (r, idx) {
       fakeTimers.push(setTimeout(function () {
         r.name.textContent = cardLabel;
@@ -501,7 +519,6 @@
       }, appearDone + idx * renameStep));
     });
 
-    // После появления всех строк мерцание прекращается
     var doneAt = appearDone + total * renameStep + 400;
     fakeTimers.push(setTimeout(function () {
       if (flickerInt) {
@@ -529,7 +546,7 @@
     $("home").classList.remove("show");
     $("fakewifi").classList.remove("show");
     $("lock").classList.add("show");
-    var bgNow = localStorage.getItem("mw_bg") || "";
+    var bgNow = store.get("mw_bg");
     $("bg").style.backgroundImage = bgNow ? "url(" + bgNow + ")" : "none";
     pinEl.value = "";
     paint();
@@ -603,7 +620,7 @@
     (function (el) {
       el.addEventListener("click", function () {
         delaySec = parseInt(el.getAttribute("data-d"), 10);
-        localStorage.setItem("mw_delay", String(delaySec));
+        store.set("mw_delay", String(delaySec));
         paintDelay();
       });
     })(delayBtns[di]);
@@ -625,10 +642,8 @@
         c.height = h;
         c.getContext("2d").drawImage(img, 0, 0, w, h);
         var data = c.toDataURL("image/jpeg", 0.82);
-        try {
-          localStorage.setItem("mw_bg", data);
-        } catch (err) {
-          alert("Не удалось сохранить фон: " + err);
+        if (!store.set("mw_bg", data)) {
+          alert("Не удалось сохранить фон: хранилище браузера недоступно");
           return;
         }
         bg = data;
@@ -644,7 +659,7 @@
   });
 
   $("btnBgClear").addEventListener("click", function () {
-    localStorage.removeItem("mw_bg");
+    store.del("mw_bg");
     bg = "";
     showBg("");
     toast("Фон убран", 1500);
